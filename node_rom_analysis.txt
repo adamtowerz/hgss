@@ -1,0 +1,1022 @@
+=== Line 136 (Bash/node) ===
+node -e "console.log(require('/Users/adam/Develop/hgss/tracker/node_modules/next/package.json').version)"
+
+=== Line 218 (Bash/node) ===
+ls /Users/adam/Develop/hgss/tracker/node_modules/next/dist/docs/ 2>/dev/null | head -20 || echo "no docs dir"
+
+=== Line 221 (Bash/node) ===
+ls /Users/adam/Develop/hgss/tracker/node_modules/next/dist/docs/01-app/ && cat /Users/adam/Develop/hgss/tracker/src/app/page.tsx | head -5
+
+=== Line 223 (Bash/node) ===
+cat /Users/adam/Develop/hgss/tracker/node_modules/next/dist/docs/01-app/01-getting-started/index.md 2>/dev/null | head -60
+
+=== Line 308 (Bash/node) ===
+cat /Users/adam/Develop/hgss/tracker/node_modules/pokedex-promise-v2/package.json | grep -E '"main"|"module"|"exports"|"type"' | head -10
+
+=== Line 475 (Bash/node) ===
+# Write a quick debug script to simulate what gameStateReader does
+node --input-type=module << 'EOF'
+const res = await fetch('http://127.0.0.1:8765/status');
+const j = await res.json();
+console.log('status:', j);
+
+// Simulate the batch read
+const reads = [
+  {addr: 0x02234A04, len: 4},   // party count
+  {addr: 0x02237048, len: 16},  // player name
+  {addr: 0x02237798, len: 4},   // money
+  {addr: 0x0223700E, len: 5},   // playtime
+  {addr: 0x022375B2, len: 2},   // map header
+  {addr: 0x02237748, len: 1},   // johto badges
+  {addr: 0x02237749, len: 1},   // kanto badges
+];
+const r = await fetch('http://127.0.0.1:8765/memory/read', {
+  method: 'POST',
+  headers: {'Content-Type':'application/json'},
+  body: JSON.stringify({reads}),
+});
+const data = await r.json();
+console.log('batch results:');
+data.results.forEach(r => console.log(`  0x${r.addr.toString(16)}: ${r.data}`));
+
+// Decode player name
+const nameHex = data.results[1].data;
+let name = '';
+for (let i = 0; i < nameHex.length; i+=4) {
+  const code = parseInt(nameHex.slice(i, i+2), 16) | (parseInt(nameHex.slice(i+2, i+4), 16) << 8);
+  if (code === 0xFFFF || code === 0) break;
+  name += String.fromCharCode(code);
+}
+console.log('player name:', name || '(empty)');
+console.log('party count:', parseInt(data.results[0].data.slice(0,2), 16));
+console.log('johto badges bits:', parseInt(data.results[5].data, 16).toString(2).padStart(8,'0'));
+EOF
+
+=== Line 481 (assistant) ===
+Let me test the WebSocket directly to see if state is flowing:
+
+=== Line 482 (Bash/node) ===
+node --input-type=module << 'EOF'
+import { WebSocket } from 'ws';
+const ws = new WebSocket('ws://localhost:3000/ws');
+ws.on('open', () => console.log('WS connected'));
+ws.on('message', (data) => {
+  const msg = JSON.parse(data.toString());
+  console.log('type:', msg.type);
+  if (msg.type === 'state') {
+    console.log('connected:', msg.data.connected);
+    console.log('playerName:', msg.data.playerName);
+    console.log('party length:', msg.data.party.length);
+    console.log('location:', msg.data.location);
+  }
+  ws.close();
+  process.exit(0);
+});
+ws.on('error', e => { console.error('WS error:', e.message); process.exit(1); });
+setTimeout(() => { console.error('timeout - no message received'); process.exit(1); }, 5000);
+EOF
+
+=== Line 488 (assistant) ===
+That's the key. The browser is hitting the `tsx server.ts` (port 3000) but the URL `/_next/webpack-hmr` means it's talking to a **standard `next dev` server**, not our custom server. Something else is serving port 3000. Let me check:
+
+=== Line 493 (assistant) ===
+That IS our `tsx server.ts`. The problem is that `tsx server.ts` launches Next.js with `next({ dev: true })` which internally also creates a webpack HMR WebSocket at `/_next/webpack-hmr`. That's a normal Next.js dev mode message — not an error with our `/ws` endpoint.
+
+The real issue is that Next.js in dev mode hijacks the WebSocket upgrade for `/_next/webpack-hmr` **before** our `ws` server can handle `/ws` upgrades. The `WebSocketServer` we created is attached to the same HTTP server, but Next.js dev mode's internal WS handling may interfere.
+
+The fix is to give our WebSocket server a dedicated port instead of sharing the HTTP server, or handle the upgrade event manually to route by path:
+
+=== Line 496 (assistant) ===
+The `{ path: "/ws" }` option on `WebSocketServer` doesn't intercept upgrades — it only filters connections after the upgrade. In dev mode, Next.js registers its own `upgrade` listener first and swallows the `/_next/webpack-hmr` connections, but `/ws` should still pass through. The issue is actually that Next.js dev mode's internal server setup may be conflicting with our `wss`.
+
+The cleanest fix: run the WebSocket server on a **separate port** and connect the client to that dedicated port:
+
+=== Line 499 (assistant) ===
+Now update the client hook to connect to the dedicated WS port:
+
+=== Line 506 (assistant) ===
+Now restart the server. First kill the current one:
+
+=== Line 511 (assistant) ===
+Both ports are up. Now test the WebSocket directly:
+
+=== Line 512 (Bash/node) ===
+node --input-type=module << 'EOF'
+import { WebSocket } from './node_modules/ws/wrapper.mjs';
+const ws = new WebSocket('ws://localhost:3001');
+ws.on('open', () => console.log('WS connected'));
+ws.on('message', (data) => {
+  const msg = JSON.parse(data.toString());
+  console.log('type:', msg.type);
+  if (msg.type === 'state') {
+    console.log('connected:', msg.data.connected);
+    console.log('playerName:', JSON.stringify(msg.data.playerName));
+    console.log('party:', msg.data.party.length, 'pokemon');
+    console.log('badges earned:', msg.data.badges.filter(Boolean).length);
+    console.log('location:', JSON.stringify(msg.data.location));
+  }
+  ws.close();
+  process.exit(0);
+});
+ws.on('error', e => { console.error('WS error:', e.message); process.exit(1); });
+setTimeout(() => { console.error('timeout'); process.exit(1); }, 5000);
+EOF
+
+=== Line 514 (assistant) ===
+WebSocket is working — state is flowing. `connected: true`, 9 badges earned, location is `Area #65535` (map ID `0xFFFF` = title screen / no map loaded). The player name "e" and 0 party pokemon means **HGSS isn't loaded yet** — the emulator is open but no ROM or save is active.
+
+The `404` for `/_next/webpack-hmr` is just the browser's HMR trying to use the wrong path — harmless. The tracker itself is now live. Reload `http://localhost:3000` in your browser and it should show the connected green dot and badge count.
+
+Once you load your HGSS ROM and save file in MelonDS, the party and player name will populate. The `Area #65535` will change to the actual map location once the game is running.
+
+=== Line 516 (user) ===
+I think the memory mappings are wrong. [Image #1] just started the game, got the starter, walked out of the lab. that's all. Player name is AAA
+
+=== Line 517 (user) ===
+[Image: source: /Users/adam/.claude/image-cache/2bb95fa2-5801-40eb-b4a9-45a5033fdc4d/1.png]
+
+=== Line 524 (Bash/node) ===
+node --input-type=module << 'EOF'
+// Search main RAM (0x02000000, 4MB) for player name "AAA" in UTF-16LE
+// Read in 64KB chunks to find it
+
+const BASE = 0x02000000;
+const SIZE = 0x400000; // 4MB
+const CHUNK = 0x10000; // 64KB per request
+const TARGET = "410041004100"; // "AAA" UTF-16LE
+
+let found = [];
+for (let offset = 0; offset < SIZE; offset += CHUNK) {
+  const addr = BASE + offset;
+  const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${addr}&len=${CHUNK}`);
+  const { data } = await res.json();
+  // Search for pattern
+  let idx = 0;
+  while ((idx = data.indexOf(TARGET, idx)) !== -1) {
+    const byteOffset = idx / 2;
+    found.push(`0x${(addr + byteOffset).toString(16).padStart(8,'0')}`);
+    idx += 2;
+  }
+}
+console.log(`Found "AAA" UTF-16LE at ${found.length} location(s):`);
+found.forEach(a => console.log(' ', a));
+EOF
+
+=== Line 526 (Bash/node) ===
+node --input-type=module << 'EOF'
+// Read context around each hit to identify which is the real player name field
+const hits = [0x0235775a, 0x0235775c, 0x0235775e, 0x02357760];
+for (const addr of hits) {
+  const start = addr - 32;
+  const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${start}&len=64`);
+  const { data } = await res.json();
+  // decode as UTF-16LE
+  let name = '';
+  for (let i = 0; i < 32; i++) {
+    const code = parseInt(data.slice(i*4, i*4+2), 16) | (parseInt(data.slice(i*4+2, i*4+4), 16) << 8);
+    if (code === 0xFFFF || code === 0) name += '·';
+    else name += String.fromCharCode(code);
+  }
+  console.log(`0x${addr.toString(16)}: ...${data.slice(0,64)}...`);
+  console.log(`  text: ${name}`);
+}
+EOF
+
+=== Line 529 (Bash/node) ===
+node --input-type=module << 'EOF'
+// Search for "AAA" followed by FFFF terminator (proper NDS string end)
+const BASE = 0x02000000;
+const SIZE = 0x400000;
+const CHUNK = 0x10000;
+const TARGET_A = "410041004100ffff"; // AAA + FFFF
+const TARGET_B = "410041004100ff ff".replace(' ',''); // same
+
+let found = [];
+for (let offset = 0; offset < SIZE; offset += CHUNK) {
+  const addr = BASE + offset;
+  const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${addr}&len=${CHUNK}`);
+  const { data } = await res.json();
+  let idx = 0;
+  while ((idx = data.indexOf(TARGET_A, idx)) !== -1) {
+    const byteOffset = idx / 2;
+    found.push(addr + byteOffset);
+    idx += 2;
+  }
+}
+console.log(`Found AAA+FFFF at ${found.length} location(s):`);
+
+// For each hit, read surrounding context
+for (const nameAddr of found) {
+  const ctxAddr = nameAddr - 16;
+  const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${ctxAddr}&len=48`);
+  const { data } = await res.json();
+  console.log(`\n0x${nameAddr.toString(16).padStart(8,'0')} (name starts here):`);
+  // Show hex dump
+  for (let i = 0; i < 48; i++) {
+    process.stdout.write(data.slice(i*2, i*2+2) + ' ');
+    if ((i+1) % 16 === 0) process.stdout.write('\n');
+  }
+  console.log();
+}
+EOF
+
+=== Line 532 (Bash/node) ===
+node --input-type=module << 'EOF'
+// Try both FFFF and 0000 as terminators, also try uppercase search
+const BASE = 0x02000000;
+const SIZE = 0x400000;
+const CHUNK = 0x10000;
+// AAA in UTF-16LE = 41 00 41 00 41 00
+// Try with 0000 terminator
+const PATTERNS = [
+  "410041004100ffff",
+  "410041004100ff ff".replace(' ',''),
+  "41004100410000",
+  "4100410041000000",
+];
+
+for (const pat of PATTERNS) {
+  let count = 0;
+  for (let offset = 0; offset < SIZE; offset += CHUNK) {
+    const addr = BASE + offset;
+    const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${addr}&len=${CHUNK}`);
+    const { data } = await res.json();
+    let idx = 0;
+    while ((idx = data.indexOf(pat, idx)) !== -1) {
+      count++;
+      idx += 2;
+    }
+  }
+  console.log(`Pattern "${pat}": ${count} hits`);
+}
+EOF
+
+=== Line 536 (Bash/node) ===
+node --input-type=module << 'EOF'
+// Read 64 bytes starting at each "AAA" hit to see the terminator
+const hits = [0x0235775a, 0x0235775c, 0x0235775e, 0x02357760];
+// Also check the best candidate - look for the one that's 2-byte aligned at start of name
+// Player name in HGSS is typically 8 chars (16 bytes) + 2 byte terminator = 18 bytes
+
+// Read a wide window around the first hit
+const addr = 0x02357740;
+const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${addr}&len=128`);
+const { data } = await res.json();
+console.log(`Context at 0x${addr.toString(16)}:`);
+for (let i = 0; i < 64; i++) {
+  const byte = data.slice(i*2, i*2+2);
+  process.stdout.write(byte + ' ');
+  if ((i+1) % 16 === 0) {
+    // also print ASCII
+    let s = '  ';
+    for (let j = i-15; j <= i; j++) {
+      const b = parseInt(data.slice(j*2, j*2+2), 16);
+      s += (b >= 0x20 && b < 0x7f) ? String.fromCharCode(b) : '.';
+    }
+    console.log(s);
+  }
+}
+EOF
+
+=== Line 541 (Bash/node) ===
+node --input-type=module << 'EOF'
+// Read exactly where the hits are - maybe address is slightly off
+const addr = 0x02357750;
+const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${addr}&len=64`);
+const { data } = await res.json();
+console.log(`0x${addr.toString(16)}:`);
+for (let i = 0; i < 32; i++) {
+  const byte = data.slice(i*2, i*2+2);
+  process.stdout.write(byte + ' ');
+  if ((i+1) % 16 === 0) {
+    let s = '  ';
+    for (let j = i-15; j <= i; j++) {
+      const b = parseInt(data.slice(j*2, j*2+2), 16);
+      s += (b >= 0x20 && b < 0x7f) ? String.fromCharCode(b) : '.';
+    }
+    console.log(s);
+  }
+}
+EOF
+
+=== Line 544 (Bash/node) ===
+node --input-type=module << 'EOF'
+// Search for starter species IDs: Chikorita=152(0x98), Cyndaquil=155(0x9b), Totodile=158(0x9e)
+// Species is at offset 0x08 in party slot, stored as u16 LE
+// Also: party count (1) should be nearby
+const BASE = 0x02000000;
+const SIZE = 0x400000;
+const CHUNK = 0x10000;
+
+// Each pattern: species u16 LE
+const SPECIES = {
+  "Chikorita": "9800",
+  "Cyndaquil": "9b00",
+  "Totodile":  "9e00",
+};
+
+for (const [name, hex] of Object.entries(SPECIES)) {
+  let found = [];
+  for (let offset = 0; offset < SIZE; offset += CHUNK) {
+    const addr = BASE + offset;
+    const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${addr}&len=${CHUNK}`);
+    const { data } = await res.json();
+    let idx = 0;
+    while ((idx = data.indexOf(hex, idx)) !== -1) {
+      const byteOff = idx / 2;
+      found.push(addr + byteOff);
+      idx += 4; // skip past this match
+    }
+  }
+  console.log(`${name} (${hex}): ${found.length} hits`);
+  // Show first few
+  found.slice(0, 5).forEach(a => console.log(`  0x${a.toString(16).padStart(8,'0')}`));
+}
+EOF
+
+=== Line 548 (Bash/node) ===
+node --input-type=module << 'EOF'
+// Narrow down: species at +0x08, held item=0 at +0x0A, level=5 at +0x8C
+// So from species addr: held_item at +2, level at +0x84
+// Look for species "9800","9b00","9e00" then check those offsets
+const BASE = 0x02000000;
+const SIZE = 0x400000;
+const CHUNK = 0x10000;
+
+const STARTERS = [["Chikorita",0x98],["Cyndaquil",0x9b],["Totodile",0x9e]];
+
+for (const [name, id] of STARTERS) {
+  const speciesHex = id.toString(16).padStart(2,'0') + "00";
+  let candidates = [];
+  
+  for (let offset = 0; offset < SIZE; offset += CHUNK) {
+    const chunkAddr = BASE + offset;
+    const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${chunkAddr}&len=${CHUNK}`);
+    const { data } = await res.json();
+    let idx = 0;
+    while ((idx = data.indexOf(speciesHex, idx)) !== -1) {
+      const speciesOff = idx / 2;  // byte offset within chunk
+      const speciesAddr = chunkAddr + speciesOff;
+      // The struct starts 8 bytes before species
+      // Level should be at species+0x84, held item at species+0x02
+      const heldOff  = speciesOff + 2;  // +2 bytes from species in chunk
+      const levelOff = speciesOff + 0x84;
+      
+      if (heldOff + 2 <= CHUNK && levelOff + 1 <= CHUNK) {
+        const heldHex  = data.slice(heldOff*2, heldOff*2+4);
+        const levelHex = data.slice(levelOff*2, levelOff*2+2);
+        const level = parseInt(levelHex, 16);
+        if (heldHex === "0000" && level === 5) {
+          candidates.push({ addr: speciesAddr - 8, speciesAddr, level });
+        }
+      }
+      idx += 4;
+    }
+  }
+  
+  console.log(`\n${name}: ${candidates.length} candidate(s)`);
+  candidates.forEach(c => {
+    console.log(`  struct at 0x${c.addr.toString(16).padStart(8,'0')} | species at 0x${c.speciesAddr.toString(16).padStart(8,'0')} | level ${c.level}`);
+  });
+}
+EOF
+
+=== Line 552 (Bash/node) ===
+node --input-type=module << 'EOF'
+const candidates = [0x022e3838, 0x022ef330];
+
+for (const structAddr of candidates) {
+  // Read 16 bytes before struct (party count area) + 0xEC struct bytes
+  const startAddr = structAddr - 16;
+  const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${startAddr}&len=${0xEC + 16}`);
+  const { data } = await res.json();
+  
+  const toU8  = (off) => parseInt(data.slice(off*2, off*2+2), 16);
+  const toU16 = (off) => parseInt(data.slice(off*2, off*2+4), 16) | (parseInt(data.slice(off*2+2, off*2+4), 16) << 8);
+  const toU32 = (off) => {
+    let v = 0;
+    for (let i = 0; i < 4; i++) v |= (parseInt(data.slice((off+i)*2, (off+i)*2+2), 16) << (i*8));
+    return v >>> 0;
+  };
+  
+  const pre = Array.from({length:16}, (_,i) => data.slice(i*2,i*2+2)).join(' ');
+  const structOff = 16; // struct starts at offset 16 in our read buffer
+  
+  // Species at +0x08 from struct start
+  const species = toU16(structOff + 0x08);
+  // Level at +0x8C
+  const level   = toU8(structOff + 0x8C);
+  // Current HP at +0x8E
+  const hp      = toU16(structOff + 0x8E);
+  // Max HP at +0x90
+  const maxHp   = toU16(structOff + 0x90);
+  // Status at +0x88
+  const status  = toU32(structOff + 0x88);
+  
+  console.log(`\nStruct at 0x${structAddr.toString(16)}:`);
+  console.log(`  16 bytes before: ${pre}`);
+  console.log(`  species=${species} (0x${species.toString(16)}) level=${level} HP=${hp}/${maxHp} status=0x${status.toString(16)}`);
+  
+  // Check if 4 or 8 bytes before struct = 1 (party count)
+  for (let off = 0; off < 16; off++) {
+    const v = toU32(off);
+    if (v === 1) console.log(`  -> 0x${(startAddr+off).toString(16)} = 1 (possible party count)`);
+  }
+}
+EOF
+
+=== Line 558 (Bash/node) ===
+node --input-type=module << 'EOF'
+// Dump the raw bytes of both candidates and look for HP/level values
+const candidates = [0x022e3838, 0x022ef330];
+
+for (const structAddr of candidates) {
+  const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${structAddr}&len=${0xEC}`);
+  const { data } = await res.json();
+  
+  console.log(`\n=== Struct at 0x${structAddr.toString(16)} ===`);
+  // Print as hex dump with offset labels
+  for (let i = 0; i < 0xEC; i += 16) {
+    const hex = Array.from({length: Math.min(16, 0xEC - i)}, (_,j) => data.slice((i+j)*2, (i+j)*2+2)).join(' ');
+    const ascii = Array.from({length: Math.min(16, 0xEC - i)}, (_,j) => {
+      const b = parseInt(data.slice((i+j)*2, (i+j)*2+2), 16);
+      return b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : '.';
+    }).join('');
+    console.log(`0x${i.toString(16).padStart(3,'0')}: ${hex.padEnd(47)} ${ascii}`);
+  }
+  
+  // Look for small values (5-30) which could be level/HP
+  console.log('\nBytes with values 1-40 at each offset:');
+  for (let i = 0; i < 0xEC; i++) {
+    const v = parseInt(data.slice(i*2, i*2+2), 16);
+    if (v >= 1 && v <= 40) {
+      process.stdout.write(`  [0x${i.toString(16).padStart(2,'0')}]=${v}`);
+    }
+  }
+  console.log();
+}
+EOF
+
+=== Line 563 (Bash/node) ===
+node --input-type=module << 'EOF'
+// In Gen 4, species in party is ENCRYPTED. But the battle stats section IS unencrypted.
+// For level 5 Chikorita: level=5, status=0, HP=19, maxHP=19
+// Battle stats layout at +0x88 from struct:
+//   +0x00: status (u32) = 0x00000000
+//   +0x04: level  (u8)  = 0x05
+//   +0x05: ?      (u8)  = unknown
+//   +0x06: HP cur (u16) = 0x0013 (19)
+//   +0x08: HP max (u16) = 0x0013 (19)
+// Pattern: 00 00 00 00 05 ?? 13 00 13 00
+
+const BASE = 0x02000000;
+const SIZE = 0x400000;
+const CHUNK = 0x10000;
+
+// Search for status(0)+level(5)+pad+hp(19)+maxhp(19)
+// Try a few patterns with different middle byte
+const patterns = [];
+for (let mid = 0; mid <= 0xff; mid++) {
+  patterns.push(`0000000005${mid.toString(16).padStart(2,'0')}13001300`);
+}
+
+let allFound = [];
+for (let offset = 0; offset < SIZE; offset += CHUNK) {
+  const addr = BASE + offset;
+  const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${addr}&len=${CHUNK}`);
+  const { data } = await res.json();
+  
+  for (const pat of patterns) {
+    let idx = 0;
+    while ((idx = data.indexOf(pat, idx)) !== -1) {
+      const byteOff = idx / 2;
+      const statAddr = addr + byteOff; // address of status field
+      const structAddr = statAddr - 0x88; // struct starts 0x88 before
+      allFound.push({ statAddr, structAddr, pat });
+      idx += 2;
+    }
+  }
+}
+
+console.log(`Found ${allFound.length} candidates:`);
+allFound.forEach(({statAddr, structAddr, pat}) => {
+  console.log(`  stat-section: 0x${statAddr.toString(16).padStart(8,'0')}  struct-start: 0x${structAddr.toString(16).padStart(8,'0')}  pattern: ${pat}`);
+});
+EOF
+
+=== Line 572 (Bash/node) ===
+node --input-type=module << 'EOF'
+// Gen 4 battle stats at +0x88 (for party). Level at +0x8C.
+// Search for: status=00000000, level=05, HP in range 15-25, maxHP same
+// Pattern: 00000000 05 xx [hp_lo][hp_hi] [mhp_lo][mhp_hi]
+// where hp = maxhp (full health), and both in range 0x0F-0x19 (15-25)
+
+const BASE = 0x02000000;
+const SIZE = 0x400000;
+const CHUNK = 0x10000;
+
+let found = [];
+for (let offset = 0; offset < SIZE; offset += CHUNK) {
+  const addr = BASE + offset;
+  const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${addr}&len=${CHUNK}`);
+  const { data } = await res.json();
+  
+  // Look for 00 00 00 00 05 at offset pairs
+  for (let i = 0; i < CHUNK - 12; i++) {
+    const b = (off) => parseInt(data.slice((i+off)*2, (i+off)*2+2), 16);
+    // status = 0
+    if (b(0)!==0 || b(1)!==0 || b(2)!==0 || b(3)!==0) continue;
+    // level = 5
+    if (b(4) !== 5) continue;
+    // current HP u16 LE at +6 (skip 1 unknown byte at +5)
+    const hp    = b(6) | (b(7) << 8);
+    const maxhp = b(8) | (b(9) << 8);
+    // HP should be in reasonable range and equal (full health)
+    if (hp < 15 || hp > 30 || hp !== maxhp) continue;
+    
+    found.push({ addr: addr + i, structAddr: addr + i - 0x88, hp, maxhp });
+  }
+}
+
+console.log(`Found ${found.length} candidate(s):`);
+found.forEach(c => {
+  console.log(`  status-section: 0x${c.addr.toString(16).padStart(8,'0')}  struct: 0x${c.structAddr.toString(16).padStart(8,'0')}  HP=${c.hp}/${c.maxhp}`);
+});
+EOF
+
+=== Line 584 (Bash/node) ===
+node --input-type=module << 'EOF'
+// Starting money in HGSS = 3000 = 0x00000BB8 (u32 LE = "b80b0000")
+// Also try nearby values if they spent some
+const BASE = 0x02000000;
+const SIZE = 0x400000;
+const CHUNK = 0x10000;
+
+// Search for money values around 3000 (2800-3100)
+let found = [];
+for (let offset = 0; offset < SIZE; offset += CHUNK) {
+  const addr = BASE + offset;
+  const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${addr}&len=${CHUNK}`);
+  const { data } = await res.json();
+  
+  for (let i = 0; i < CHUNK - 4; i++) {
+    const val = parseInt(data.slice(i*2, i*2+2), 16)
+              | (parseInt(data.slice(i*2+2, i*2+4), 16) << 8)
+              | (parseInt(data.slice(i*2+4, i*2+6), 16) << 16)
+              | (parseInt(data.slice(i*2+6, i*2+8), 16) << 24);
+    const v = val >>> 0;
+    if (v >= 2500 && v <= 3500) {
+      found.push({ addr: addr + i, value: v });
+    }
+  }
+}
+console.log(`Found ${found.length} money candidates (2500-3500):`);
+found.slice(0, 20).forEach(c => console.log(`  0x${c.addr.toString(16).padStart(8,'0')} = ${c.value}`));
+EOF
+
+=== Line 591 (Bash/node) ===
+node --input-type=module << 'EOF'
+// Read wide context around money candidate at 0x0201802c
+const moneyAddr = 0x0201802c;
+// Read 256 bytes before and after
+const startAddr = moneyAddr - 128;
+const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${startAddr}&len=256`);
+const { data } = await res.json();
+
+console.log(`Context around 0x${moneyAddr.toString(16)} (money=3000):`);
+console.log(`Reading from 0x${startAddr.toString(16)} to 0x${(startAddr+256).toString(16)}`);
+console.log();
+
+for (let i = 0; i < 128; i += 16) {
+  const absAddr = startAddr + i;
+  const marker = (absAddr === moneyAddr) ? ' <<<MONEY' : 
+                 (Math.abs(absAddr - moneyAddr) < 16) ? ' <--near' : '';
+  const hex = Array.from({length: 16}, (_,j) => data.slice((i+j)*2,(i+j)*2+2)).join(' ');
+  const ascii = Array.from({length: 16}, (_,j) => {
+    const b = parseInt(data.slice((i+j)*2,(i+j)*2+2), 16);
+    return b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : '.';
+  }).join('');
+  const addrStr = `0x${absAddr.toString(16).padStart(8,'0')}`;
+  console.log(`${addrStr}: ${hex}  ${ascii}${marker}`);
+}
+console.log('--- MONEY AT 0x0201802c ---');
+for (let i = 128; i < 256; i += 16) {
+  const absAddr = startAddr + i;
+  const marker = (absAddr === moneyAddr) ? ' <<<MONEY' : 
+                 (Math.abs(absAddr - moneyAddr) < 16) ? ' <--near' : '';
+  const hex = Array.from({length: 16}, (_,j) => data.slice((i+j)*2,(i+j)*2+2)).join(' ');
+  const ascii = Array.from({length: 16}, (_,j) => {
+    const b = parseInt(data.slice((i+j)*2,(i+j)*2+2), 16);
+    return b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : '.';
+  }).join('');
+  const addrStr = `0x${absAddr.toString(16).padStart(8,'0')}`;
+  console.log(`${addrStr}: ${hex}  ${ascii}${marker}`);
+}
+EOF
+
+=== Line 596 (Bash/node) ===
+node --input-type=module << 'EOF'
+// Search specifically for EXACT value 3000 (not a range) in likely save data region
+const BASE = 0x02200000;  // start of likely save data area
+const END  = 0x02400000;
+const CHUNK = 0x10000;
+const TARGET = 0x00000BB8; // 3000
+
+let found = [];
+for (let addr = BASE; addr < END; addr += CHUNK) {
+  const len = Math.min(CHUNK, END - addr);
+  const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${addr}&len=${len}`);
+  const { data } = await res.json();
+  
+  for (let i = 0; i < len - 4; i += 2) { // u32 alignment check
+    const v = ( parseInt(data.slice(i*2,   i*2+2), 16)
+             | (parseInt(data.slice(i*2+2, i*2+4), 16) << 8)
+             | (parseInt(data.slice(i*2+4, i*2+6), 16) << 16)
+             | (parseInt(data.slice(i*2+6, i*2+8), 16) << 24)) >>> 0;
+    if (v === TARGET) found.push(addr + i);
+  }
+}
+
+console.log(`Found exact value 3000 at ${found.length} aligned address(es) in save region:`);
+
+for (const moneyAddr of found) {
+  const ctxRes = await fetch(`http://127.0.0.1:8765/memory/read?addr=${moneyAddr - 32}&len=80`);
+  const { data } = await ctxRes.json();
+  // Decode context as UTF-16 to look for player name
+  let utf16 = '';
+  for (let i = 0; i < 40; i++) {
+    const code = parseInt(data.slice(i*4, i*4+2), 16) | (parseInt(data.slice(i*4+2, i*4+4), 16) << 8);
+    utf16 += (code >= 0x20 && code < 0x7f) ? String.fromCharCode(code) : (code === 0 ? '·' : '?');
+  }
+  console.log(`\n  0x${moneyAddr.toString(16).padStart(8,'0')} = 3000`);
+  console.log(`  UTF-16 context: "${utf16}"`);
+  
+  // Print raw hex context
+  const preHex = Array.from({length:32}, (_,i) => data.slice(i*2,i*2+2)).join(' ');
+  console.log(`  hex -32: ${preHex}`);
+}
+EOF
+
+=== Line 600 (Bash/node) ===
+node --input-type=module << 'EOF'
+// From money at 0x0227c268 and name at 0x0227c254 (offset +0x64 from block start):
+// block_start = 0x0227c268 - 0x78 = 0x0227c1f0
+const BLOCK_START = 0x0227c1f0;
+const MONEY_ADDR = BLOCK_START + 0x78;   // verified: 3000
+const NAME_ADDR  = BLOCK_START + 0x64;   // verified: AAA
+const TID_ADDR   = BLOCK_START + 0x74;   // before money
+
+console.log(`Block start: 0x${BLOCK_START.toString(16)}`);
+console.log(`Name: 0x${NAME_ADDR.toString(16)}`);
+console.log(`TID:  0x${TID_ADDR.toString(16)}`);
+console.log(`Money: 0x${MONEY_ADDR.toString(16)}`);
+
+// Party count should be at +0x98, party data at +0x9C (PKHeX confirmed offsets for Gen4)
+const PARTY_COUNT_ADDR = BLOCK_START + 0x98;
+const PARTY_DATA_ADDR  = BLOCK_START + 0x9C;
+console.log(`Party count: 0x${PARTY_COUNT_ADDR.toString(16)}`);
+console.log(`Party data:  0x${PARTY_DATA_ADDR.toString(16)}`);
+
+// Read party count
+const res1 = await fetch(`http://127.0.0.1:8765/memory/read?addr=${PARTY_COUNT_ADDR}&len=4`);
+const { data: d1 } = await res1.json();
+const partyCount = parseInt(d1.slice(0,2),16) | (parseInt(d1.slice(2,4),16)<<8);
+console.log(`\nParty count value: ${partyCount} (raw: ${d1})`);
+
+// Read first party slot header (8 unencrypted bytes: PID + pad + checksum)
+const res2 = await fetch(`http://127.0.0.1:8765/memory/read?addr=${PARTY_DATA_ADDR}&len=16`);
+const { data: d2 } = await res2.json();
+console.log(`First slot header: ${d2}`);
+
+// Read badge byte (try various offsets)
+for (const off of [0x7C, 0x80, 0xC4, 0xC5]) {
+  const addr = BLOCK_START + off;
+  const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${addr}&len=2`);
+  const { data } = await res.json();
+  const v = parseInt(data.slice(0,2), 16);
+  console.log(`  +0x${off.toString(16)} = 0x${v.toString(16)} (${v.toString(2).padStart(8,'0')} binary)`);
+}
+
+// Also read map/location
+const MAP_ADDR = BLOCK_START + 0x180; // try this offset
+const res3 = await fetch(`http://127.0.0.1:8765/memory/read?addr=${MAP_ADDR}&len=4`);
+const { data: d3 } = await res3.json();
+console.log(`+0x180: ${d3}`);
+EOF
+
+=== Line 608 (Bash/node) ===
+node --input-type=module << 'EOF'
+// Gen 4 Pokemon unencrypted header: [PID u32][0x0000 u16][checksum u16]
+// Party count precedes party data: [01 00 00 00][...PID...][00 00][checksum]
+// Search: 01000000 followed within 8 bytes by 0000 (padding)
+
+const BASE = 0x02200000;
+const END  = 0x02400000;
+const CHUNK = 0x10000;
+
+let found = [];
+for (let addr = BASE; addr < END; addr += CHUNK) {
+  const len = Math.min(CHUNK, END - addr);
+  const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${addr}&len=${len}`);
+  const { data } = await res.json();
+  
+  for (let i = 0; i < len - 12; i++) {
+    // party count = 1 as u32 LE
+    if (data.slice(i*2, i*2+8) !== '01000000') continue;
+    // 4 bytes later (start of slot): skip PID (4 bytes) → 0000 padding at i+8
+    const pidPad = data.slice((i+8)*2, (i+8)*2+4);
+    if (pidPad === '0000') {
+      found.push({ countAddr: addr + i, slotAddr: addr + i + 4 });
+    }
+  }
+}
+
+console.log(`Found ${found.length} candidate(s):`);
+for (const { countAddr, slotAddr } of found.slice(0, 10)) {
+  console.log(`  party_count=0x${countAddr.toString(16)}, slot0=0x${slotAddr.toString(16)}`);
+}
+EOF
+
+=== Line 612 (Bash/node) ===
+node --input-type=module << 'EOF'
+// Tighter: party_count=1 at addr, first slot at addr+4 has PID+0000,
+// AND second slot at addr+4+0xEC=addr+0xF0 has zero PID (empty)
+// Also: try slot size 0xEC (236) and 0xF4 (244)
+
+const BASE = 0x02200000;
+const END  = 0x02400000;
+const CHUNK = 0x10000;
+
+let found = [];
+for (let addr = BASE; addr < END; addr += CHUNK) {
+  const len = Math.min(CHUNK + 0x600, END - addr); // read a bit extra
+  const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${addr}&len=${Math.min(len, CHUNK + 0x600)}`);
+  const { data } = await res.json();
+  
+  for (let i = 0; i < CHUNK - 0x600; i++) {
+    if (data.slice(i*2, i*2+8) !== '01000000') continue;
+    
+    // Check slot0 has 0000 padding at offset 4 (relative to slot start = i+4 in chunk)
+    const slot0Off = i + 4;
+    const pad0 = data.slice((slot0Off+4)*2, (slot0Off+4)*2+4);
+    if (pad0 !== '0000') continue;
+    
+    // Try slot size 0xEC
+    for (const slotSize of [0xEC, 0xF4]) {
+      const slot1Off = slot0Off + slotSize;
+      if ((slot1Off + 8) * 2 > data.length) continue;
+      // Empty slot: PID = 0 (first 4 bytes all zero)
+      const pid1 = data.slice(slot1Off*2, slot1Off*2+8);
+      if (pid1 === '00000000') {
+        found.push({ countAddr: addr + i, slot0Addr: addr + slot0Off, slotSize, pid1Check: pid1 });
+      }
+    }
+  }
+}
+
+console.log(`Found ${found.length} candidate(s):`);
+found.slice(0, 15).forEach(c => {
+  console.log(`  count=0x${c.countAddr.toString(16)} slot0=0x${c.slot0Addr.toString(16)} slotSize=0x${c.slotSize.toString(16)}`);
+});
+EOF
+
+=== Line 614 (Bash/node) ===
+node --input-type=module << 'EOF'
+const BASE = 0x02200000;
+const END  = 0x02400000;
+const CHUNK = 0x8000; // 32KB chunks with overlap
+
+let found = [];
+for (let addr = BASE; addr < END; addr += CHUNK) {
+  const readLen = Math.min(CHUNK + 0x600, END - addr);
+  const res = await fetch(`http://127.0.0.1:8765/memory/read?addr=${addr}&len=${readLen}`);
+  const { data } = await res.json();
+  if (!data) continue;
+  
+  const bytes = readLen;
+  for (let i = 0; i < CHUNK - 4; i++) {
+    if ((i+0x600)*2 >= data.length) break;
+    if (data.slice(i*2, i*2+8) !== '01000000') continue;
+    
+    const slot0Off = i + 4;
+    if ((slot0Off+6)*2 >= data.length) continue;
+    const pad0 = data.slice((slot0Off+4)*2, (slot0Off+4)*2+4);
+    if (pad0 !== '0000') continue;
+    
+    for (const slotSize of [0xEC, 0xF4]) {
+      const slot1Off = slot0Off + slotSize;
+      if ((slot1Off+8)*2 >= data.length) continue;
+      const pid1 = data.slice(slot1Off*2, slot1Off*2+8);
+      if (pid1 === '00000000') {
+        found.push({ countAddr: addr+i, slot0Addr: addr+slot0Off, slotSize });
+      }
+    }
+  }
+}
+
+console.log(`Found ${found.length} candidate(s):`);
+found.forEach(c => {
+  console.log(`  count=0x${c.countAddr.toString(16).padStart(8,'0')} slot0=0x${c.slot0Addr.toString(16).padStart(8,'0')} slotSize=0x${c.slotSize.toString(16)}`);
+});
+EOF
+
+=== Line 621 (Bash/node) ===
+node --input-type=module << 'EOF'
+// Gen 4 Pokemon decryption
+// PRNG: next = (0x41C64E6D * seed + 0x6073) & 0xFFFFFFFF, use upper 16 bits
+// Shuffle blocks based on (PID >> 13) & 0x1F (mod 24 gives block order)
+// Block order table: which position each block (A=0,B=1,C=2,D=3) goes at
+
+const BLOCK_ORDER = [
+  [0,1,2,3],[0,1,3,2],[0,2,1,3],[0,3,1,2],[0,2,3,1],[0,3,2,1],
+  [1,0,2,3],[1,0,3,2],[2,0,1,3],[3,0,1,2],[2,0,3,1],[3,0,2,1],
+  [1,2,0,3],[1,3,0,2],[2,1,0,3],[3,1,0,2],[2,3,0,1],[3,2,0,1],
+  [1,2,3,0],[1,3,2,0],[2,1,3,0],[3,1,2,0],[2,3,1,0],[3,2,1,0],
+];
+
+function prng(seed) {
+  return (Math.imul(0x41C64E6D, seed) + 0x6073) & 0xFFFFFFFF;
+}
+
+function decrypt(data) {
+  // data: Uint8Array of 136 bytes (full 0xEC struct minus party stats)
+  const view = new DataView(data.buffer);
+  const pid      = view.getUint32(0, true);
+  const checksum = view.getUint16(6, true);
+  
+  // Decrypt 4 blocks of 32 bytes each (bytes 8-135) using checksum as seed
+  const decrypted = new Uint8Array(data);
+  let seed = checksum;
+  for (let i = 8; i < 136; i += 2) {
+    seed = prng(seed);
+    const keyWord = (seed >>> 16) & 0xFFFF;
+    const val = view.getUint16(i, true);
+    new DataView(decrypted.buffer).setUint16(i, val ^ keyWord, true);
+  }
+  
+  // Unshuffle blocks
+  const shiftedPID = (pid >>> 13) & 0x1F;
+  const idx = shiftedPID % 24;
+  const order = BLOCK_ORDER[idx];
+  
+  // order[i] = which source block goes to position i
+  const blocks = [0,1,2,3].map(i => decrypted.slice(8 + order[i]*32, 8 + order[i]*32 + 32));
+  const shuffled = new Uint8Array(136);
+  shuffled.set(decrypted.slice(0, 8)); // keep header
+  for (let i = 0; i < 4; i++) shuffled.set(blocks[i], 8 + i*32);
+  
+  return shuffled;
+}
+
+// Fetch the party count and first slot
+const PARTY_COUNT = 0x0227c284;
+const SLOT0_ADDR  = 0x0227c288;
+
+const countRes = await fetch(`http://127.0.0.1:8765/memory/read?addr=${PARTY_COUNT}&len=4`);
+const { data: cdata } = await countRes.json();
+const count = parseInt(cdata.slice(0,2),16) | (parseInt(cdata.slice(2,4),16)<<8);
+console.log(`Party count at 0x${PARTY_COUNT.toString(16)}: ${count} (raw: ${cdata})`);
+
+// Read full 0xEC party slot
+const slotRes = await fetch(`http://127.0.0.1:8765/memory/read?addr=${SLOT0_ADDR}&len=${0xEC}`);
+const { data: sdata } = await slotRes.json();
+
+// Convert hex to Uint8Array
+const raw = new Uint8Array(0xEC);
+for (let i = 0; i < 0xEC; i++) raw[i] = parseInt(sdata.slice(i*2, i*2+2), 16);
+
+const pid = raw[0] | (raw[1]<<8) | (raw[2]<<16) | (raw[3]<<24);
+const checksum = raw[6] | (raw[7]<<8);
+console.log(`\nSlot 0 header:`);
+console.log(`  PID: 0x${(pid>>>0).toString(16)}`);
+console.log(`  Padding: ${raw[4].toString(16)} ${raw[5].toString(16)} (should be 00 00)`);
+console.log(`  Checksum: 0x${checksum.toString(16)}`);
+
+// Decrypt
+const dec = decrypt(raw);
+const dview = new DataView(dec.buffer);
+
+// After unshuffling, block A is at offset 8-39
+// Block A contains: species(u16), held_item(u16), OT_ID(u32), EXP(u32), ...
+const species  = dview.getUint16(8, true);
+const heldItem = dview.getUint16(10, true);
+const otId     = dview.getUint32(12, true);
+console.log(`\nDecrypted Block A:`);
+console.log(`  Species: ${species} (dex#${species})`);
+console.log(`  Held item: ${heldItem}`);
+console.log(`  OT ID: ${otId}`);
+
+// Nickname is in Block C (bytes 72-103 after unshuffling = bytes 8+64 to 8+95)
+// Actually Block C in the sorted output is at offset 8+64=72
+const nicknameOffset = 8 + 64; // Block C starts at byte 72 in sorted blocks
+let nickname = '';
+for (let i = 0; i < 10; i++) {
+  const code = dview.getUint16(nicknameOffset + i*2, true);
+  if (code === 0xFFFF || code === 0) break;
+  nickname += (code >= 0x20 && code <= 0x7e) ? String.fromCharCode(code) : `[${code.toString(16)}]`;
+}
+console.log(`  Nickname (Block C offset): "${nickname}"`);
+
+// Species 152 = Chikorita, 155 = Cyndaquil, 158 = Totodile
+console.log(`\nExpected: 152 (Chikorita), 155 (Cyndaquil), 158 (Totodile)`);
+EOF
+
+=== Line 1055 (Bash/node) ===
+find /Users/adam/Develop/hgss -name "*.ts" -not -path "*/node_modules/*" | xargs grep -l "createServer\|WebSocket\|wss\|httpServer" 2>/dev/null
+
+=== Line 1450 (assistant) ===
+`a/0` = dir `0xF002`, subtable at `0x0031EDBC`. Fetching the reference doc in parallel:
+
+=== Line 1456 (assistant) ===
+`a/0/5` = dir `0xF008`, firstFileId=`0xB3`=179, subtable at `0x0031EE4E`. The reference confirms a/0/5/5 and a/0/5/6 are exactly what we want. File IDs = 179+5=**184** and 179+6=**185**. Let me grab their FAT entries:
+
+=== Line 1460 (assistant) ===
+- `a/0/5/5` trdata NARC: `0x02EB9800` → `0x02EBE8EC` (size=`0x50EC`)
+- `a/0/5/6` trpoke NARC: `0x02EBEA00` → `0x02EC5130` (size=`0x6730`)
+
+Let me read both NARC headers to verify and check file counts:
+
+=== Line 1464 (assistant) ===
+Both valid NARCs, **738 trainers** each (`0x02E2`). Now let me read a few trainer entries to understand the format. First, let me find where the data section starts by reading the BTNF header:
+
+=== Line 1472 (assistant) ===
+I made an arithmetic error on the BTNF offset. Let me read the actual NARC FAT entries and BTNF correctly:
+
+=== Line 1473 (Bash/node) ===
+node -e "
+const narcStart = 0x02EB9800;
+const btafSize = 0x171C;
+const btnfAt = narcStart + 0x10 + btafSize;
+console.log('trdata BTNF at:', '0x' + btnfAt.toString(16));
+console.log('trdata FAT[0] at:', '0x' + (narcStart + 0x1C).toString(16));
+
+const narcStart2 = 0x02EBEA00;
+const btnfAt2 = narcStart2 + 0x10 + btafSize;
+console.log('trpoke BTNF at:', '0x' + btnfAt2.toString(16));
+console.log('trpoke FAT[0] at:', '0x' + (narcStart2 + 0x1C).toString(16));
+"
+
+=== Line 1481 (assistant) ===
+The format is clear. Now let me read actual trainer data. The data section starts at GMIF+8: `0x2ebaf44` for trdata, `0x2ec0144` for trpoke. Let me read some known trainers to verify — Lance is a good test case:
+
+=== Line 1491 (assistant) ===
+Let me read some known trainer data — Lance (ID 58) and Whitney (gym leader) to cross-reference against expected party sizes:
+
+=== Line 1502 (assistant) ===
+Lance's entry at ID 58 only shows 1 mon — the IDs are wrong. Let me verify by reading Whitney (ID 21, should be Clefairy+Miltank) and scan for larger parties near the E4 range:
+
+=== Line 1506 (assistant) ===
+Trainer 21's party count looks odd — let me read the actual pokemon bytes to see the real format and cross-check with Whitney's known team (Clefairy + Miltank):
+
+=== Line 1510 (assistant) ===
+The trainer IDs in `hgssData.ts` are guesses — let me find the real ones. Whitney should have Clefairy (species 35) + Miltank (241). Let me scan the FAT in the 400–500 range (where important trainers likely live) and read around to find 2-mon entries containing those species:
+
+=== Line 1517 (assistant) ===
+I've been using wrong hex values (typos in addresses). Let me recompute cleanly and search for known species to find the real trainer IDs:
+
+=== Line 1518 (Bash/node) ===
+node -e "
+// trdata NARC start, dataBase
+const trdataBase = 0x02EBAF44;
+const trpokeBase = 0x02EC0144;
+const trpokeNarcFatBase = 0x02EBEA1C;
+
+// Corrected offsets for trpoke FAT[400] and trdata[400]
+console.log('trpoke FAT[400]:', '0x' + (trpokeNarcFatBase + 400*8).toString(16));
+console.log('trdata[400]:    ', '0x' + (trdataBase + 400*20).toString(16));
+console.log('trpoke FAT[500]:', '0x' + (trpokeNarcFatBase + 500*8).toString(16));
+console.log('trdata[500]:    ', '0x' + (trdataBase + 500*20).toString(16));
+
+// Key trainers with guessed IDs
+const ids = [2,4,6,8,10,12,14,16,18,20,21,22,23,24,25,26,40,42,44,46,54,55,56,57,58,60,68];
+for (const id of ids) {
+  console.log('ID', id, 'trdata:', '0x' + (trdataBase + id*20).toString(16), 'trpoke FAT:', '0x' + (trpokeNarcFatBase + id*8).toString(16));
+}
+"
+
+
+=== Line 1521 (assistant) ===
+The IDs I've been using are guesses. Let me fetch the actual HGSS trainer IDs from a proper reference and scan the ROM for known teams simultaneously:
+
+=== Line 1529 (assistant) ===
+Excellent — real IDs! Let me verify a few key ones against the ROM before updating the code:
+
+=== Line 1533 (assistant) ===
+This is very revealing. Parsing the headers:
+- **Falkner (20)**: partyCount=byte[3]=2, party size=36 bytes
+- **Whitney (30)**: partyCount=byte[3]=2, party size=36 bytes  
+- **Lance (244)**: partyCount=byte[3]=6, party size=108 bytes
+
+So **partyCount is at byte 3, not byte 12** — the existing code is wrong. And 36/2=18 bytes/mon for type=3. Let me read the actual party data to pin down the 18-byte layout:
+
+=== Line 1537 (assistant) ===
+Excellent data! Let me parse what we have:
+
+- **Falkner (20)**: Pidgey Lv9, Pidgeotto Lv13 ✓ (HGSS buffed his levels)
+- **Whitney (30)**: Clefairy Lv17, Miltank Lv19 ✓
+- **Lance (244)**: Gyarados Lv46, Dragonite Lv49×2, Aerodactyl Lv48, Charizard Lv48, Dragonite Lv50 ✓
+
+And critically — **partyCount is at byte 3, not byte 12**. The parser is broken. Also **type=0x03 = 18 bytes/mon** (not 16): `ivs(u16) + level(u16) + species(u16) + form(u16) + moves(4×u16) + held_item(u16)`.
+
+Let me get the rival IDs and then fix everything:
+

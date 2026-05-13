@@ -1,0 +1,6 @@
+{
+  "watch": ["server.ts", "src/lib", "src/types"],
+  "ext": "ts",
+  "ignore": ["src/app", "src/components", "src/hooks", "src/contexts"],
+  "exec": "tsx server.ts"
+}

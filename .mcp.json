@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "hgss": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "tsx",
+        "/Users/adam/Develop/hgss/mcp/index.ts"
+      ],
+      "env": {}
+    }
+  }
+}

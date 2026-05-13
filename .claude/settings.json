@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "hgss": {
+      "command": "npx",
+      "args": ["tsx", "/Users/adam/Develop/hgss/mcp/index.ts"]
+    }
+  },
+  "allowedTools": [
+    "mcp__hgss__melon_status",
+    "mcp__hgss__melon_read_memory",
+    "mcp__hgss__melon_read_memory_batch",
+    "mcp__hgss__melon_rom_info",
+    "mcp__hgss__melon_read_rom",
+    "mcp__hgss__melon_read_rom_batch",
+    "mcp__hgss__trainer_info"
+  ]
+}

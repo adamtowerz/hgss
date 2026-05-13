@@ -1,0 +1,84 @@
+{"ts":"2026-05-09T22:31:37.882Z","event":"battle_start","wild":true,"mapHeader":52,"location":"Route 29","enemySpecies":16}
+{"ts":"2026-05-09T22:31:51.089Z","event":"battle_end","wild":true,"mapHeader":1864,"location":"Route 29","enemySpecies":16}
+{"ts":"2026-05-09T22:32:44.458Z","event":"battle_start","wild":true,"mapHeader":52,"location":"Route 29","enemySpecies":10}
+{"ts":"2026-05-09T22:35:26.523Z","event":"battle_end","wild":true,"mapHeader":0,"location":"Route 29","enemySpecies":10}
+{"ts":"2026-05-09T22:58:53.680Z","event":"battle_start","wild":true,"mapHeader":1536,"location":"Route 29","enemySpecies":16}
+{"ts":"2026-05-09T22:58:58.711Z","event":"battle_end","wild":true,"mapHeader":52,"location":"Route 29","enemySpecies":16}
+{"ts":"2026-05-09T22:58:58.714Z","event":"miss","location":"Route 30","species":16,"mapHeader":52}
+{"ts":"2026-05-09T23:56:51.478Z","event":"battle_start","wild":false,"mapHeader":65535,"location":"Route 29","enemySpecies":null}
+{"ts":"2026-05-09T23:56:52.486Z","event":"battle_end","wild":false,"mapHeader":65535,"location":"Route 29","enemySpecies":null}
+{"ts":"2026-05-09T23:56:58.528Z","event":"battle_start","wild":true,"mapHeader":1536,"location":"Route 29","enemySpecies":16}
+{"ts":"2026-05-10T00:09:49.612Z","event":"battle_end","wild":true,"mapHeader":1536,"location":"Route 29","enemySpecies":16}
+{"ts":"2026-05-10T00:09:52.642Z","event":"battle_start","wild":true,"mapHeader":1536,"location":"Route 29","enemySpecies":10}
+{"ts":"2026-05-10T00:24:18.456Z","event":"battle_start","wild":false,"mapHeader":512,"location":"Route 29","enemySpecies":null}
+{"ts":"2026-05-10T00:28:48.469Z","event":"battle_start","wild":true,"location":null,"enemySpecies":10}
+{"ts":"2026-05-10T00:31:57.717Z","event":"battle_start","wild":true,"encounterIdx":3,"enemySpecies":10}
+{"ts":"2026-05-10T00:32:05.994Z","event":"battle_end","wild":true,"encounterIdx":3,"enemySpecies":10}
+{"ts":"2026-05-10T00:32:18.116Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":10}
+{"ts":"2026-05-10T00:32:21.155Z","event":"battle_end","wild":true,"encounterIdx":4294967295,"enemySpecies":10}
+{"ts":"2026-05-10T00:32:21.156Z","event":"miss_ambiguous","encounterIdx":4294967295}
+{"ts":"2026-05-10T00:32:23.186Z","event":"battle_start","wild":false,"encounterIdx":21828,"enemySpecies":null}
+{"ts":"2026-05-10T00:32:46.493Z","event":"battle_end","wild":false,"encounterIdx":4294967295,"enemySpecies":null}
+{"ts":"2026-05-10T00:33:03.662Z","event":"battle_start","wild":true,"encounterIdx":21828,"enemySpecies":16}
+{"ts":"2026-05-10T00:33:08.715Z","event":"battle_end","wild":true,"encounterIdx":3,"enemySpecies":16}
+{"ts":"2026-05-10T00:33:09.725Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":16}
+{"ts":"2026-05-10T00:33:12.762Z","event":"battle_end","wild":true,"encounterIdx":4294967295,"enemySpecies":16}
+{"ts":"2026-05-10T00:33:12.762Z","event":"miss_ambiguous","encounterIdx":4294967295}
+{"ts":"2026-05-10T00:33:24.865Z","event":"battle_start","wild":true,"encounterIdx":21828,"enemySpecies":74}
+{"ts":"2026-05-10T01:15:42.314Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T01:29:48.803Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T01:30:45.589Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T01:46:48.768Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T01:55:18.139Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T02:28:41.659Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T02:57:25.652Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T03:40:49.642Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T04:15:16.634Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T05:37:25.624Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T05:56:18.017Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T08:51:49.554Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T09:10:35.055Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T11:06:53.754Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T12:32:40.680Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T14:34:28.818Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T15:06:47.818Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T15:39:35.752Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T16:10:54.965Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T17:08:59.339Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T17:11:55.353Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T17:32:49.843Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T17:53:43.678Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T18:24:39.013Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T18:37:17.502Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T19:09:55.009Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T19:13:09.785Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T19:42:28.874Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T19:48:00.542Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T20:03:09.203Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T20:05:22.931Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T20:10:50.506Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T20:27:04.681Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T21:09:52.591Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T22:39:27.657Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T22:39:41.091Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T22:44:08.970Z","event":"battle_start","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T22:49:11.506Z","event":"battle_end","wild":true,"encounterIdx":4294967295,"enemySpecies":74}
+{"ts":"2026-05-10T22:49:11.515Z","event":"miss_ambiguous","encounterIdx":4294967295}
+{"ts":"2026-05-10T22:51:22.341Z","event":"battle_start","wild":false,"encounterIdx":21828,"enemySpecies":null}
+{"ts":"2026-05-10T22:51:23.349Z","event":"battle_end","wild":false,"encounterIdx":21828,"enemySpecies":null}
+{"ts":"2026-05-10T22:51:29.403Z","event":"battle_start","wild":true,"encounterIdx":21828,"enemySpecies":69}
+{"ts":"2026-05-10T22:51:39.532Z","event":"battle_end","wild":true,"encounterIdx":2,"enemySpecies":69}
+{"ts":"2026-05-10T22:51:39.533Z","event":"miss_ambiguous","encounterIdx":2}
+{"ts":"2026-05-10T22:51:41.546Z","event":"battle_start","wild":true,"encounterIdx":3,"enemySpecies":10}
+{"ts":"2026-05-10T22:51:46.593Z","event":"battle_end","wild":true,"encounterIdx":3,"enemySpecies":10}
+{"ts":"2026-05-10T22:52:36.844Z","event":"battle_start","wild":true,"encounterIdx":2,"enemySpecies":11}
+{"ts":"2026-05-10T22:56:44.911Z","event":"battle_start","wild":true,"encounterIdx":4,"enemySpecies":11}
+{"ts":"2026-05-10T22:56:52.020Z","event":"battle_end","wild":true,"encounterIdx":4,"enemySpecies":11}
+{"ts":"2026-05-10T22:56:52.022Z","event":"miss","location":"Route 31","species":11,"encounterIdx":4}
+{"ts":"2026-05-10T22:56:59.110Z","event":"battle_start","wild":true,"encounterIdx":4,"enemySpecies":41}
+{"ts":"2026-05-10T23:20:08.182Z","event":"battle_start","wild":true,"encounterIdx":205,"enemySpecies":41}
+{"ts":"2026-05-11T16:43:48.657Z","event":"battle_end","wild":true,"encounterIdx":205,"enemySpecies":41}
+{"ts":"2026-05-11T16:43:48.657Z","event":"miss_ambiguous","encounterIdx":205}
+{"ts":"2026-05-11T16:43:50.676Z","event":"battle_start","wild":true,"encounterIdx":205,"enemySpecies":41}
+{"ts":"2026-05-11T16:43:58.775Z","event":"battle_end","wild":true,"encounterIdx":205,"enemySpecies":41}
+{"ts":"2026-05-11T16:43:58.775Z","event":"miss_ambiguous","encounterIdx":205}
